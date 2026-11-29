@@ -37,6 +37,11 @@
 
 浅色主题（默认）为 Postman 风格配色，支持一键切换暗色。
 
+![主界面](docs/screenshot-main.png)
+
+- 左侧：项目 → 文件夹 → 请求 树形集合，方法色标签（GET 绿 / POST 橙 / WS 紫）
+- 右侧：多 Tab 编辑，Bulk Edit 批量参数，响应 JSON 自动高亮
+
 ## 开发环境要求
 
 - Rust 1.77+（stable）
