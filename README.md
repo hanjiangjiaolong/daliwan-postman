@@ -2,6 +2,8 @@
 
 轻量级桌面 HTTP / WebSocket 调试工具，基于 **Tauri 2 + Rust** 构建，体积小、启动快、无浏览器依赖。
 
+![主界面](docs/screenshot-main.png)
+
 ![Tauri](https://img.shields.io/badge/Tauri-2.0-blue) ![Rust](https://img.shields.io/badge/Rust-1.77+-orange) ![License](https://img.shields.io/badge/License-MIT-green)
 
 ## 功能特性
@@ -36,8 +38,6 @@
 ## 界面预览
 
 浅色主题（默认）为 Postman 风格配色，支持一键切换暗色。
-
-![主界面](docs/screenshot-main.png)
 
 - 左侧：项目 → 文件夹 → 请求 树形集合，方法色标签（GET 绿 / POST 橙 / WS 紫）
 - 右侧：多 Tab 编辑，Bulk Edit 批量参数，响应 JSON 自动高亮
