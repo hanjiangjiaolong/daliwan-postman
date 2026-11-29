@@ -1,0 +1,2146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>HTTP Client</title>
+  <style>
+    :root {
+      --bg: #f9f8f7;
+      --panel: #ffffff;
+      --border: #e6e4e1;
+      --text: #212121;
+      --text-sub: #5c5c5c;
+      --accent: #ff6c37;
+      --accent-hover: #e85a26;
+      --input-bg: #ffffff;
+      --row-hover: #efefef;
+      --code-bg: #f9f8f7;
+      --ok: #1da32b;
+      --warn: #ffa90a;
+      --err: #cd4a45;
+      --info: #0265d2;
+      --chip: #efefef;
+      --sidebar-bg: #efefef;
+      --sidebar-text: #212121;
+      --sidebar-hover: #e4e4e4;
+      --sidebar-active: #ffffff;
+      --tabbar-bg: #efefef;
+      --json-key: #7c4dbe;
+      --json-str: #2a8a3c;
+      --json-num: #c25a00;
+      --json-bool: #b02fa0;
+      --json-null: #8888a0;
+    }
+    html.dark {
+      --bg: #212121;
+      --panel: #2a2a2a;
+      --border: #3d3d3d;
+      --text: #efefef;
+      --text-sub: #9a9a9a;
+      --input-bg: #323232;
+      --row-hover: #383838;
+      --code-bg: #1c1c1c;
+      --chip: #3a3a3a;
+      --sidebar-bg: #171717;
+      --sidebar-text: #cfcfcf;
+      --sidebar-hover: #262626;
+      --sidebar-active: #2f2f2f;
+      --tabbar-bg: #1c1c1c;
+      --json-key: #cba6f7;
+      --json-str: #a6e3a1;
+      --json-num: #fab387;
+      --json-bool: #f5c2e7;
+      --json-null: #9399b2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+    .ic {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* ---------- explorer (left, light gray) ---------- */
+    .explorer {
+      width: 272px;
+      min-width: 272px;
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 12px 10px 10px;
+      color: var(--sidebar-text);
+    }
+    .project-bar { margin-bottom: 10px; }
+    .project-row { display: flex; gap: 6px; align-items: center; }
+    #project-select {
+      flex: 1;
+      min-width: 0;
+      font-weight: 600;
+      font-size: 13px;
+      padding: 7px 10px;
+    }
+    .project-tools { display: flex; gap: 4px; margin-top: 6px; }
+    .pt-btn {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-sub);
+      border-radius: 7px;
+      padding: 5px 0;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .pt-btn:hover { background: var(--sidebar-hover); color: var(--text); }
+    .pt-btn .ic { width: 12px; height: 12px; }
+    .cur-project-tag { font-size: 11px; color: var(--text-sub); padding: 4px 8px 0; }
+    .cur-project-tag b { color: var(--accent); font-size: 12px; }
+    .side-title {
+      font-weight: 700;
+      font-size: 13px;
+      padding: 6px 6px 8px;
+      display: flex;
+      align-items: center;
+      color: var(--text);
+    }
+    .side-title .tools { margin-left: auto; display: flex; gap: 2px; }
+    .tree { flex: 1; overflow-y: auto; }
+    .node-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 12.5px;
+      color: var(--text);
+    }
+    .node-row:hover { background: var(--sidebar-hover); }
+    .node-row.active { background: var(--sidebar-active); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .node-row .m {
+      font-size: 10px;
+      font-weight: 700;
+      width: 44px;
+      flex-shrink: 0;
+      letter-spacing: 0.2px;
+      text-align: center;
+      border-radius: 4px;
+      padding: 1px 0;
+    }
+    .m.GET { background: rgba(29,163,43,0.14); color: var(--ok); }
+    .m.POST { background: rgba(255,169,10,0.16); color: #b97a00; }
+    .m.PUT { background: rgba(2,101,210,0.13); color: var(--info); }
+    .m.DELETE { background: rgba(205,74,69,0.14); color: var(--err); }
+    .m.PATCH { background: rgba(122,36,240,0.12); color: #7a24f0; }
+    .m.WS { background: rgba(122,36,240,0.12); color: #7a24f0; }
+    .node-row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .node-row .ops { display: none; gap: 1px; }
+    .node-row:hover .ops { display: flex; }
+    .ops button {
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      color: var(--text-sub);
+      padding: 3px;
+      border-radius: 5px;
+      display: flex;
+    }
+    .ops button:hover { background: var(--chip); color: var(--text); }
+    .ops .ic { width: 12px; height: 12px; }
+    .caret {
+      width: 14px;
+      flex-shrink: 0;
+      display: flex;
+      color: var(--text-sub);
+      transition: transform 0.15s;
+    }
+    .caret.open { transform: rotate(90deg); }
+    .caret.leaf { visibility: hidden; }
+    .node-children { margin-left: 16px; }
+    .node-row .ic-dir { color: #ffa90a; }
+    .node-row .ic-doc { color: var(--text-sub); }
+    .side-hint { color: var(--text-sub); font-size: 12px; text-align: center; padding: 16px 4px; line-height: 1.7; }
+
+    /* ---------- main ---------- */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .editor-scroll { flex: 1; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; padding: 10px 16px 14px; min-width: 0; }
+    .editor-scroll > * { min-width: 0; max-width: 100%; }
+
+    /* tabs */
+    .tabbar {
+      display: flex;
+      align-items: stretch;
+      background: var(--tabbar-bg);
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      flex-shrink: 0;
+      min-height: 36px;
+    }
+    .tabbar::-webkit-scrollbar { height: 4px; }
+    .etab {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 12px;
+      border-right: 1px solid var(--border);
+      cursor: pointer;
+      font-size: 12.5px;
+      color: var(--text-sub);
+      white-space: nowrap;
+      max-width: 220px;
+      position: relative;
+    }
+    .etab.active {
+      background: var(--bg);
+      color: var(--text);
+      font-weight: 600;
+      box-shadow: inset 0 2px 0 var(--accent);
+    }
+    .etab .label { overflow: hidden; text-overflow: ellipsis; }
+    .etab .dirty { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex-shrink: 0; display: none; }
+    .etab.dirty .dirty { display: block; }
+    .etab .close {
+      border: none;
+      background: transparent;
+      color: var(--text-sub);
+      cursor: pointer;
+      padding: 3px;
+      border-radius: 5px;
+      display: flex;
+    }
+    .etab .close:hover { background: var(--chip); color: var(--text); }
+    .etab .close .ic { width: 11px; height: 11px; }
+    .etab .m { font-size: 10px; font-weight: 700; }
+    .tabbar .empty { align-self: center; color: var(--text-sub); font-size: 12px; padding: 0 14px; }
+
+    /* ---------- custom dropdown ---------- */
+    .dd { position: relative; user-select: none; }
+    .dd-trigger {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      width: 100%;
+      min-width: 0;
+    }
+    .dd-trigger:hover { border-color: var(--text-sub); }
+    .dd.open .dd-trigger, .dd-trigger:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(255, 108, 55, 0.12);
+      outline: none;
+    }
+    .dd-trigger .dd-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dd-trigger .dd-arrow { display: flex; color: var(--text-sub); transition: transform 0.18s; flex-shrink: 0; }
+    .dd.open .dd-arrow { transform: rotate(180deg); }
+    .dd-menu {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      min-width: 100%;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.14);
+      padding: 4px;
+      z-index: 50;
+      max-height: 280px;
+      overflow-y: auto;
+      display: none;
+    }
+    .dd.open .dd-menu { display: block; }
+    .dd-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .dd-item:hover, .dd-item.hl { background: var(--row-hover); }
+    .dd-item.sel { color: var(--accent); font-weight: 600; }
+    .dd-item .dd-check { margin-left: auto; display: none; color: var(--accent); flex-shrink: 0; }
+    .dd-item.sel .dd-check { display: flex; }
+    .dd-item .m { font-size: 10px; font-weight: 700; }
+    .dd-sm .dd-trigger { padding: 5px 8px; font-size: 12px; border-radius: 7px; }
+    .dd-sm .dd-item { padding: 6px 8px; font-size: 12px; }
+    .dd.w-project { flex: 1; min-width: 0; }
+    .dd-trigger.w-method .dd-label { font-weight: 700; letter-spacing: 0.3px; }
+    .tabbar .new-tab {
+      align-self: center;
+      margin: 0 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-sub);
+      cursor: pointer;
+      padding: 5px 7px;
+      border-radius: 7px;
+      display: flex;
+      flex-shrink: 0;
+    }
+    .tabbar .new-tab:hover { background: var(--chip); color: var(--accent); }
+    .tabbar .new-tab .ic { width: 13px; height: 13px; }
+
+    .name-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-width: 0; }
+    #req-name { min-width: 0; }
+    #req-name {
+      flex: 1;
+      border: 1px dashed transparent;
+      background: transparent;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 14px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      outline: none;
+    }
+    #req-name:hover { border-color: var(--border); background: var(--input-bg); }
+    #req-name:focus { border-style: solid; border-color: var(--accent); }
+    .save-hint { font-size: 11px; color: var(--text-sub); }
+
+    .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    select, input, textarea {
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    select:focus, input:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(255, 108, 55, 0.12);
+    }
+    select { cursor: pointer; }
+    #method { width: 110px; flex-shrink: 0; }
+    #url { flex: 1; font-family: Consolas, monospace; min-width: 0; width: 100%; }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 22px;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.55; cursor: default; }
+    .btn-danger { background: var(--err); }
+    .btn-danger:hover { background: #a93226; }
+    .icon-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 8px;
+      cursor: pointer;
+      color: var(--text-sub);
+      display: inline-flex;
+    }
+    .icon-btn:hover { background: var(--chip); color: var(--text); }
+
+    .mode-switch {
+      display: flex;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      margin-bottom: 12px;
+      width: fit-content;
+    }
+    .mode-switch button {
+      border: none;
+      background: transparent;
+      padding: 6px 20px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-sub);
+      cursor: pointer;
+    }
+    .mode-switch button.active { background: var(--accent); color: #fff; }
+
+    .tabs { display: flex; gap: 2px; margin-bottom: -1px; }
+    .tab {
+      padding: 7px 16px;
+      background: transparent;
+      color: var(--text-sub);
+      border-radius: 8px 8px 0 0;
+      border: 1px solid transparent;
+      border-bottom: none;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .tab.active { background: var(--panel); color: var(--text); border-color: var(--border); }
+    .badge {
+      margin-left: 6px;
+      background: var(--chip);
+      color: var(--text-sub);
+      border-radius: 9px;
+      padding: 1px 7px;
+      font-size: 11px;
+    }
+
+    .panel {
+      border: 1px solid var(--border);
+      border-radius: 0 10px 10px 10px;
+      background: var(--panel);
+      padding: 6px 10px;
+      margin-bottom: 14px;
+      max-height: 200px;
+      overflow: auto;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .body-type-row { display: flex; gap: 6px; align-items: center; padding: 6px 2px; }
+    .body-type-row label { font-size: 12px; color: var(--text-sub); }
+    .bt-chip {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-sub);
+      border-radius: 14px;
+      padding: 4px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .bt-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    #body-raw { width: 100%; height: 130px; resize: vertical; font-family: Consolas, monospace; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-sub);
+      border-bottom: 1px solid var(--border);
+    }
+    th:first-child { width: 42%; }
+    th:last-child { width: 40px; }
+    td { padding: 2px 4px; }
+    td input { width: 100%; border: none; background: transparent; padding: 7px 6px; box-shadow: none; }
+    tr:hover td { background: var(--row-hover); }
+    .del {
+      background: transparent;
+      border: none;
+      color: var(--text-sub);
+      padding: 4px;
+      cursor: pointer;
+      border-radius: 6px;
+      display: inline-flex;
+    }
+    .del:hover { color: var(--err); background: var(--chip); }
+
+    .split { flex: 1; display: flex; flex-direction: column; min-height: 220px; }
+    .resp-header { display: flex; align-items: center; gap: 14px; margin: 4px 0 10px; }
+    .status { font-weight: 700; font-size: 14px; }
+    .pill { padding: 2px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; color: #fff; }
+    .pill.ok { background: var(--ok); }
+    .pill.warn { background: var(--warn); }
+    .pill.err { background: var(--err); }
+    .meta { color: var(--text-sub); font-size: 12px; }
+    #resp-body {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-all;
+      margin: 0;
+    }
+    #rheaders-panel { flex: 1; max-height: none; margin-bottom: 0; border-radius: 10px; }
+    #error-box { color: var(--err); font-size: 13px; margin-top: 10px; white-space: pre-wrap; }
+    .empty-hint { color: var(--text-sub); font-size: 13px; text-align: center; margin-top: 40px; }
+
+    /* ---------- websocket ---------- */
+    #ws-view { flex: 1; display: none; flex-direction: column; min-height: 0; min-width: 0; }
+    .ws-log {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      margin: 10px 0;
+    }
+    .ws-line { white-space: pre-wrap; word-break: break-all; margin-bottom: 2px; }
+    .ws-line .ts { color: var(--text-sub); margin-right: 8px; font-size: 11px; }
+    .ws-line .dir { font-weight: 700; margin-right: 8px; }
+    .dir.send { color: var(--info); }
+    .dir.recv { color: var(--ok); }
+    .dir.sys { color: var(--text-sub); }
+    .dir.err { color: var(--err); }
+    .ws-line.recv pre {
+      display: inline;
+      margin: 0;
+      font: inherit;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .ws-input-row { display: flex; gap: 8px; }
+    #ws-input { flex: 1; font-family: Consolas, monospace; resize: none; height: 64px; }
+    #ws-state {
+      display: inline-block;
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: var(--text-sub);
+      margin-right: 6px;
+      flex-shrink: 0;
+    }
+    #ws-state.open { background: var(--ok); }
+    #ws-state.connecting { background: var(--warn); }
+    #ws-state.error { background: var(--err); }
+
+    /* ---------- collection runner ---------- */
+    #runner-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+    #runner-backdrop[hidden] { display: none; }
+    .runner-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 720px;
+      max-width: 92vw;
+      height: 560px;
+      max-height: 86vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+    }
+    .runner-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .runner-head b { font-size: 14px; }
+    .runner-summary { display: flex; gap: 10px; margin-left: auto; font-size: 12px; }
+    .runner-summary .pill { font-size: 11px; }
+    .runner-body { flex: 1; overflow-y: auto; padding: 10px 14px; }
+    .r-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      font-size: 12.5px;
+    }
+    .r-row:hover { background: var(--row-hover); }
+    .r-row .m { font-size: 10px; font-weight: 700; width: 44px; }
+    .r-row .r-name { width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .r-row .r-url { flex: 1; font-family: Consolas, monospace; font-size: 11.5px; color: var(--text-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .r-row .r-meta { font-size: 11px; color: var(--text-sub); width: 120px; text-align: right; flex-shrink: 0; }
+    .r-row.failed { background: rgba(205,74,69,0.08); }
+
+    .kv-toolbar { display: flex; gap: 4px; padding: 4px 2px 6px; }
+    .kv-mode-btn {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-sub);
+      border-radius: 6px;
+      padding: 3px 12px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .kv-mode-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .bulk-edit {
+      width: 100%;
+      height: 150px;
+      resize: vertical;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    /* ---------- code editor (highlight overlay) ---------- */
+    .code-editor-wrap { position: relative; }
+    .code-editor-wrap textarea {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 130px;
+      resize: vertical;
+      font-family: Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.5;
+      background: transparent;
+      color: transparent;
+      caret-color: var(--text);
+    }
+    .code-hl {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      margin: 0;
+      padding: 9px 12px;
+      font-family: Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-all;
+      overflow: auto;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      pointer-events: none;
+    }
+    .code-hl.json-key  { color: var(--json-key); }
+    .code-hl.json-str  { color: var(--json-str); }
+    .code-hl.json-num  { color: var(--json-num); }
+    .code-hl.json-bool { color: var(--json-bool); }
+    .code-hl.json-null { color: var(--json-null); }
+
+    
+
+
+    /* ---------- modal ---------- */
+    #modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.35);
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 18vh;
+      z-index: 100;
+    }
+    #modal-backdrop[hidden] { display: none; }
+    .modal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      width: 380px;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+    }
+    .modal-title { font-weight: 700; font-size: 14px; margin-bottom: 12px; }
+    .modal input {
+      width: 100%;
+      margin-bottom: 14px;
+    }
+    .modal-msg { font-size: 13px; color: var(--text); margin-bottom: 14px; line-height: 1.6; }
+    .modal-btns { display: flex; justify-content: flex-end; gap: 8px; }
+    .modal-btns button {
+      padding: 7px 18px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .modal-btns .m-ok {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .modal-btns .m-ok:hover { background: var(--accent-hover); }
+    .modal-btns .m-ok.m-danger { background: var(--err); border-color: var(--err); }
+    .modal-btns .m-ok.m-danger:hover { background: #a93226; }
+
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--text);
+      color: var(--bg);
+      padding: 8px 18px;
+      border-radius: 20px;
+      font-size: 12.5px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+      z-index: 99;
+    }
+    #toast.show { opacity: 0.9; }
+  </style>
+</head>
+<body>
+  <!-- SVG icon defs -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h6"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l4-1L20 7l-3-3L5 16z"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 4h4M7 7l1 13h8l1-13"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></symbol>
+      <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 8-6-16-3 8H2"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 21V9M7 14l5-5 5 5M4 3h16"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 13A8 8 0 1 1 11 4a6.5 6.5 0 0 0 9 9z"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
+      <symbol id="i-chevdown" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+      <symbol id="i-fmt" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v3a2 2 0 0 1-2 2 2 2 0 0 1 2 2v3a2 2 0 0 0 2 2h1M16 3h1a2 2 0 0 1 2 2v3a2 2 0 0 1 2 2 2 2 0 0 1-2 2v3a2 2 0 0 1-2 2h-1"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="explorer">
+    <div class="project-bar">
+      <div class="project-row">
+        <div class="dd w-project" id="dd-project" title="切换项目">
+          <button class="dd-trigger" type="button"><span class="dd-label"></span><span class="dd-arrow"><svg class="ic"><use href="#i-chevdown"/></svg></span></button>
+          <div class="dd-menu"></div>
+        </div>
+        <button class="icon-btn" title="新建项目" onclick="newProject()"><svg class="ic"><use href="#i-plus"/></svg></button>
+      </div>
+      <div class="project-tools">
+        <button class="pt-btn" onclick="renameProject()"><svg class="ic"><use href="#i-pencil"/></svg>重命名</button>
+        <button class="pt-btn" onclick="deleteProject()"><svg class="ic"><use href="#i-trash"/></svg>删除</button>
+        <button class="pt-btn" onclick="exportProject()"><svg class="ic"><use href="#i-download"/></svg>导出</button>
+        <button class="pt-btn" onclick="document.getElementById('import-file').click()"><svg class="ic"><use href="#i-upload"/></svg>导入</button>
+      </div>
+      <div class="cur-project-tag">当前项目：<b id="cur-project-name">-</b></div>
+      <input type="file" id="import-file" accept=".zip" style="display:none;" onchange="importProjectFile(this)" />
+    </div>
+
+    <div class="side-title">接口集合
+      <span class="tools">
+        <button class="icon-btn" title="新建文件夹" onclick="newFolder()"><svg class="ic"><use href="#i-folder"/></svg></button>
+        <button class="icon-btn" title="新建 HTTP 请求" onclick="newRequest('http')"><svg class="ic"><use href="#i-plus"/></svg></button>
+        <button class="icon-btn" title="新建 WebSocket" onclick="newRequest('ws')"><svg class="ic"><use href="#i-activity"/></svg></button>
+      </span>
+    </div>
+    <div class="tree" id="tree"></div>
+  </div>
+
+  <div class="main">
+    <div class="tabbar" id="tabbar"></div>
+
+    <div class="editor-scroll">
+      <div class="name-row">
+        <input id="req-name" placeholder="名称" spellcheck="false" />
+        <span class="save-hint">Ctrl+S 保存</span>
+        <button class="icon-btn" onclick="toggleTheme()" id="theme-btn" title="切换主题"><svg class="ic"><use href="#i-moon"/></svg></button>
+        <button class="btn-primary" onclick="saveToCollection()"><svg class="ic"><use href="#i-download"/></svg>保存</button>
+      </div>
+
+      <div class="mode-switch">
+        <button id="mode-http" class="active" onclick="setMode('http')">HTTP</button>
+        <button id="mode-ws" onclick="setMode('ws')">WebSocket</button>
+      </div>
+
+      <!-- ============ HTTP ============ -->
+      <div id="http-view" style="display:contents;">
+        <div class="topbar">
+          <div class="dd" id="dd-method" style="width: 130px; flex-shrink: 0;">
+            <button class="dd-trigger w-method" type="button"><span class="dd-label"></span><span class="dd-arrow"><svg class="ic"><use href="#i-chevdown"/></svg></span></button>
+            <div class="dd-menu"></div>
+          </div>
+          <input id="url" placeholder="https://api.example.com/path" spellcheck="false" />
+          <button class="btn-primary" id="send-btn" onclick="send()"><svg class="ic"><use href="#i-send"/></svg>发送</button>
+        </div>
+
+        <div class="tabs">
+          <button class="tab active" data-tab="params" onclick="switchTab('params')">Query Params<span class="badge" id="params-count">0</span></button>
+          <button class="tab" data-tab="headers" onclick="switchTab('headers')">Headers<span class="badge" id="headers-count">0</span></button>
+          <button class="tab" data-tab="body" onclick="switchTab('body')">Body</button>
+        </div>
+
+        <div class="panel" id="params-panel">
+          <div class="kv-toolbar">
+            <button class="kv-mode-btn active" data-kvmode="table" data-tb="params" onclick="setKvMode('params','table')">表格</button>
+            <button class="kv-mode-btn" data-kvmode="bulk" data-tb="params" onclick="setKvMode('params','bulk')">Bulk Edit</button>
+          </div>
+          <div id="params-table-wrap">
+            <table><thead><tr><th>Key</th><th>Value</th><th></th></tr></thead>
+              <tbody id="params-body"></tbody></table>
+          </div>
+          <textarea id="params-bulk" class="bulk-edit" style="display:none;" placeholder="每行一条：key:value&#10;# 开头的行是注释" spellcheck="false"></textarea>
+        </div>
+
+        <div class="panel" id="headers-panel" style="display:none;">
+          <div class="kv-toolbar">
+            <button class="kv-mode-btn active" data-kvmode="table" data-tb="headers" onclick="setKvMode('headers','table')">表格</button>
+            <button class="kv-mode-btn" data-kvmode="bulk" data-tb="headers" onclick="setKvMode('headers','bulk')">Bulk Edit</button>
+          </div>
+          <div id="headers-table-wrap">
+            <table><thead><tr><th>Key</th><th>Value</th><th></th></tr></thead>
+              <tbody id="headers-body"></tbody></table>
+          </div>
+          <textarea id="headers-bulk" class="bulk-edit" style="display:none;" placeholder="每行一条：key:value&#10;# 开头的行是注释" spellcheck="false"></textarea>
+        </div>
+
+        <div class="panel" id="body-panel" style="display:none;">
+          <div class="body-type-row">
+            <label>类型</label>
+            <button class="bt-chip active" data-bt="none" onclick="setBodyType('none')">none</button>
+            <button class="bt-chip" data-bt="form" onclick="setBodyType('form')">form-data</button>
+            <button class="bt-chip" data-bt="urlencoded" onclick="setBodyType('urlencoded')">x-www-form-urlencoded</button>
+            <button class="bt-chip" data-bt="raw" onclick="setBodyType('raw')">raw</button>
+          </div>
+          <div id="body-form-editor" style="display:none;">
+            <div class="kv-toolbar">
+              <button class="kv-mode-btn active" data-kvmode="table" data-tb="form" onclick="setKvMode('form','table')">表格</button>
+              <button class="kv-mode-btn" data-kvmode="bulk" data-tb="form" onclick="setKvMode('form','bulk')">Bulk Edit</button>
+            </div>
+            <div id="form-table-wrap">
+              <table><thead><tr><th>Key</th><th>Value</th><th></th></tr></thead>
+                <tbody id="form-body"></tbody></table>
+            </div>
+            <textarea id="form-bulk" class="bulk-edit" style="display:none;" placeholder="每行一条：key:value&#10;# 开头的行是注释" spellcheck="false"></textarea>
+          </div>
+          <div id="body-raw-editor" style="display:none; padding: 4px 2px;">
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+              <div class="dd dd-sm" id="dd-rawct" style="width: 240px;">
+                <button class="dd-trigger" type="button"><span class="dd-label"></span><span class="dd-arrow"><svg class="ic"><use href="#i-chevdown"/></svg></span></button>
+                <div class="dd-menu"></div>
+              </div>
+              <button class="icon-btn" id="fmt-btn" title="格式化 JSON" onclick="formatRawJson()"><svg class="ic"><use href="#i-fmt"/></svg></button>
+            </div>
+            <div class="code-editor-wrap">
+              <pre id="body-raw-hl" class="code-hl" aria-hidden="true"></pre>
+              <textarea id="body-raw" placeholder='{"key": "value"}' spellcheck="false"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="split">
+          <div class="resp-header">
+            <span id="status-wrap"></span>
+            <span class="meta" id="meta"></span>
+          </div>
+          <div class="tabs" style="margin-bottom:-1px;">
+            <button class="tab active" data-rtab="rbody" onclick="switchRespTab('rbody')">Response Body</button>
+            <button class="tab" data-rtab="rheaders" onclick="switchRespTab('rheaders')">Response Headers<span class="badge" id="rheaders-count">0</span></button>
+          </div>
+          <pre id="resp-body"><div class="empty-hint">发送请求后这里显示响应内容</div></pre>
+          <div class="panel" id="rheaders-panel" style="display:none;">
+            <table><thead><tr><th>Key</th><th>Value</th><th></th></tr></thead>
+              <tbody id="rheaders-body"></tbody></table>
+          </div>
+          <div id="error-box"></div>
+        </div>
+      </div>
+
+      <!-- ============ WebSocket ============ -->
+      <div id="ws-view">
+        <div class="topbar">
+          <span id="ws-state" title="连接状态"></span>
+          <input id="ws-url" placeholder="ws://example.com/chat 或 wss://…" spellcheck="false" style="flex:1; font-family:Consolas,monospace;" />
+          <button class="btn-primary" id="ws-connect-btn" onclick="wsConnect()">连接</button>
+          <button class="btn-primary btn-danger" id="ws-disconnect-btn" style="display:none;" onclick="wsDisconnect()">断开</button>
+        </div>
+
+        <div class="tabs">
+          <button class="tab active" data-wstab="wsheaders" onclick="switchWsTab('wsheaders')">Headers<span class="badge" id="wsheaders-count">0</span></button>
+        </div>
+        <div class="panel" id="wsheaders-panel">
+          <table><thead><tr><th>Key</th><th>Value</th><th></th></tr></thead>
+            <tbody id="wsheaders-body"></tbody></table>
+        </div>
+
+        <div class="split" style="min-height:120px;">
+          <div class="resp-header">
+            <span class="status">消息日志</span>
+            <span class="meta" id="ws-meta"></span>
+            <button class="icon-btn" style="margin-left:auto;" onclick="clearWsLog()"><svg class="ic"><use href="#i-trash"/></svg></button>
+          </div>
+          <div class="ws-log" id="ws-log"></div>
+          <div class="ws-input-row">
+            <textarea id="ws-input" placeholder="输入要发送的消息…（Ctrl+Enter 发送）" spellcheck="false"></textarea>
+            <button class="btn-primary" id="ws-send-btn" onclick="wsSendMsg()" disabled><svg class="ic"><use href="#i-send"/></svg>发送</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- modal -->
+  <div id="modal-backdrop" hidden>
+    <div class="modal">
+      <div class="modal-title" id="modal-title"></div>
+      <div class="modal-msg" id="modal-msg" style="display:none;"></div>
+      <input id="modal-input" spellcheck="false" />
+      <div class="modal-btns">
+        <button id="modal-cancel">取消</button>
+        <button id="modal-ok" class="m-ok">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- collection runner -->
+  <div id="runner-backdrop" hidden>
+    <div class="runner-panel">
+      <div class="runner-head">
+        <b id="runner-title">批量运行</b>
+        <div class="runner-summary" id="runner-summary"></div>
+        <button class="icon-btn" onclick="closeRunner()" title="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="runner-body" id="runner-body"></div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    const invoke = window.__TAURI__
+      ? window.__TAURI__.core.invoke.bind(window.__TAURI__.core)
+      : (async () => { throw new Error('Tauri API 不可用（浏览器预览模式）'); });
+    let mode = 'http';
+    let bodyType = 'none';
+    let rawContentType = 'application/json';
+    let projects = [];
+    let currentProjectId = null;
+    let openTabs = [];        // 当前项目已打开的请求节点 id
+    let activeTabId = null;   // 当前编辑的请求节点 id
+    let drafts = {};          // 未保存进树的草稿请求（Postman 式默认 tab）
+    let dirty = new Set();    // 有未保存修改的 tab
+    let respCache = {};       // tab -> 响应区 HTML 快照（切 tab 保留）
+    let wsConnected = false;
+
+    const curProject = () => projects.find(p => p.id === currentProjectId);
+    const tree = () => curProject() ? curProject().tree : { type: 'dir', name: 'root', children: [] };
+    const $ = id => document.getElementById(id);
+
+    /* ---------- svg helper ---------- */
+    function icon(name, extra = '') {
+      return `<svg class="ic ${extra}"><use href="#i-${name}"/></svg>`;
+    }
+
+    /* ---------- custom dropdown component ---------- */
+    function initDropdown(rootId, options, opts = {}) {
+      const root = document.getElementById(rootId);
+      const trigger = root.querySelector('.dd-trigger');
+      const label = root.querySelector('.dd-label');
+      const menu = root.querySelector('.dd-menu');
+      let value = opts.value !== undefined ? opts.value : (options[0] && options[0].value);
+      let hlIdx = -1;
+
+      const getItemLabel = o => opts.render ? opts.render(o) : o.label;
+      const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+
+      function renderMenu() {
+        menu.innerHTML = options.map((o, i) =>
+          '<div class="dd-item' + (o.value === value ? ' sel' : '') + '" data-i="' + i + '">' +
+          getItemLabel(o) +
+          '<span class="dd-check">' + icon('check') + '</span></div>'
+        ).join('');
+      }
+      function renderTrigger() {
+        const cur = options.find(o => o.value === value);
+        label.innerHTML = cur ? getItemLabel(cur) : '';
+      }
+      function close() {
+        root.classList.remove('open');
+        hlIdx = -1;
+        document.removeEventListener('keydown', onKey);
+      }
+      function open() {
+        // 关掉其他已打开的下拉
+        document.querySelectorAll('.dd.open').forEach(d => { if (d !== root) d.classList.remove('open'); });
+        renderMenu();
+        root.classList.add('open');
+        document.addEventListener('keydown', onKey);
+      }
+      function onKey(e) {
+        if (!root.classList.contains('open')) return;
+        const items = [...menu.querySelectorAll('.dd-item')];
+        if (e.key === 'Escape') { close(); e.stopPropagation(); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); hlIdx = Math.min(hlIdx + 1, items.length - 1); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); hlIdx = Math.max(hlIdx - 1, 0); }
+        else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (hlIdx >= 0) pick(options[hlIdx]);
+          else close();
+          return;
+        } else return;
+        items.forEach((it, i) => it.classList.toggle('hl', i === hlIdx));
+        if (items[hlIdx]) items[hlIdx].scrollIntoView({ block: 'nearest' });
+      }
+      function pick(o) {
+        if (!o) return;
+        const changed = o.value !== value;
+        value = o.value;
+        renderTrigger();
+        close();
+        if (changed && opts.onChange) opts.onChange(o.value);
+      }
+      trigger.addEventListener('click', e => {
+        e.stopPropagation();
+        root.classList.contains('open') ? close() : open();
+      });
+      menu.addEventListener('click', e => {
+        const item = e.target.closest('.dd-item');
+        if (item) pick(options[Number(item.dataset.i)]);
+      });
+      document.addEventListener('click', e => {
+        if (!root.contains(e.target)) close();
+      });
+      renderTrigger();
+      return {
+        get value() { return value; },
+        set value(v) {
+          value = v;
+          renderTrigger();
+        },
+        set options(list) { options = list; if (!options.some(o => o.value === value)) value = options[0]?.value; renderTrigger(); },
+        close,
+      };
+    }
+
+    /* ---------- dropdown instances ---------- */
+    const methodOptions = ['GET','POST','PUT','DELETE','PATCH','HEAD','OPTIONS'];
+    const methodColors = { GET:'var(--ok)', POST:'var(--warn)', PUT:'var(--info)', DELETE:'var(--err)', PATCH:'#7a24f0', HEAD:'var(--text-sub)', OPTIONS:'var(--text-sub)' };
+    const methodDd = initDropdown('dd-method',
+      methodOptions.map(m => ({ value: m, label: m })),
+      { value: 'GET', render: o => '<span class="m ' + o.value + '" style="color:' + (methodColors[o.value] || 'inherit') + '">' + o.value + '</span>',
+        onChange: () => markDirty() });
+
+    const rawCtOptions = [
+      { value: 'application/json', label: 'JSON (application/json)' },
+      { value: 'text/plain', label: 'Text (text/plain)' },
+      { value: 'application/xml', label: 'XML (application/xml)' },
+      { value: 'text/html', label: 'HTML (text/html)' },
+      { value: 'application/javascript', label: 'JavaScript (application/javascript)' },
+    ];
+    const rawCtDd = initDropdown('dd-rawct', rawCtOptions, { value: 'application/json', onChange: e => { rawContentType = e; markDirty(); } });
+
+    /* ---------- theme ---------- */
+    function toggleTheme() {
+      const dark = document.documentElement.classList.toggle('dark');
+      $('theme-btn').innerHTML = icon(dark ? 'sun' : 'moon');
+      localStorage.setItem('hc-theme', dark ? 'dark' : 'light');
+    }
+    if (localStorage.getItem('hc-theme') === 'dark') {
+      document.documentElement.classList.add('dark');
+      setTimeout(() => { $('theme-btn').innerHTML = icon('sun'); }, 0);
+    }
+
+    /* ---------- modal ---------- */
+    let modalResolve = null;
+    function showModal({ title, message = '', value = null, danger = false }) {
+      return new Promise(resolve => {
+        modalResolve = resolve;
+        $('modal-title').textContent = title;
+        const msg = $('modal-msg');
+        const input = $('modal-input');
+        if (message) { msg.style.display = 'block'; msg.textContent = message; }
+        else msg.style.display = 'none';
+        if (value === null) { input.style.display = 'none'; }
+        else { input.style.display = 'block'; input.value = value; }
+        $('modal-ok').classList.toggle('m-danger', danger);
+        $('modal-ok').textContent = danger ? '删除' : '确定';
+        $('modal-backdrop').hidden = false;
+        if (value !== null) { input.focus(); input.select(); }
+        else $('modal-ok').focus();
+      });
+    }
+    function closeModal(result) {
+      $('modal-backdrop').hidden = true;
+      if (modalResolve) { modalResolve(result); modalResolve = null; }
+    }
+    $('modal-ok').addEventListener('click', () => {
+      const input = $('modal-input');
+      closeModal(input.style.display !== 'none' ? input.value.trim() : true);
+    });
+    $('modal-cancel').addEventListener('click', () => closeModal(null));
+    $('modal-backdrop').addEventListener('keydown', e => {
+      if (e.key === 'Enter') $('modal-ok').click();
+      if (e.key === 'Escape') closeModal(null);
+    });
+
+    /* ---------- toast ---------- */
+    function toast(msg) {
+      const t = $('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove('show'), 1500);
+    }
+
+    /* ---------- kv table ---------- */
+    function makeRow(tbodyId, key, value) {
+      const tbody = $(tbodyId);
+      const tr = document.createElement('tr');
+      const k = document.createElement('td');
+      const v = document.createElement('td');
+      const d = document.createElement('td');
+      k.innerHTML = `<input value="${escapeHtml(key)}" placeholder="Key" spellcheck="false" />`;
+      v.innerHTML = `<input value="${escapeHtml(value)}" placeholder="Value" spellcheck="false" />`;
+      d.innerHTML = `<button class="del" title="删除">${icon('trash')}</button>`;
+      d.querySelector('button').addEventListener('click', () => {
+        tr.remove();
+        if (tbody.children.length === 0) addEmpty(tbodyId);
+        updateCounts();
+        markDirty();
+      });
+      tr.append(k, v, d);
+      tbody.appendChild(tr);
+      tr.querySelectorAll('input').forEach(i => i.addEventListener('input', () => { updateCounts(); markDirty(); }));
+      updateCounts();
+    }
+    function addEmpty(tbodyId) { makeRow(tbodyId, '', ''); }
+    function escapeHtml(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+    }
+    function collectFilled(tbodyId) {
+      return [...$(tbodyId).children]
+        .map(tr => tr.querySelectorAll('input'))
+        .map(([k, v]) => ({ key: k.value.trim(), value: v.value }))
+        .filter(p => p.key !== '');
+    }
+    function fillTable(tbodyId, pairs) {
+      const tbody = $(tbodyId);
+      tbody.innerHTML = '';
+      (pairs && pairs.length ? pairs : []).forEach(p => makeRow(tbodyId, p.key, p.value));
+      addEmpty(tbodyId);
+    }
+    function updateCounts() {
+      $('params-count').textContent = collectFilled('params-body').length;
+      $('headers-count').textContent = collectFilled('headers-body').length;
+      $('wsheaders-count').textContent = collectFilled('wsheaders-body').length;
+    }
+
+    /* ---------- mode / tabs / body ---------- */
+    function setMode(m) {
+      mode = m;
+      $('mode-http').classList.toggle('active', m === 'http');
+      $('mode-ws').classList.toggle('active', m === 'ws');
+      $('http-view').style.display = m === 'http' ? 'contents' : 'none';
+      $('ws-view').style.display = m === 'ws' ? 'flex' : 'none';
+    }
+    function switchTab(name) {
+      ['params', 'headers', 'body'].forEach(t => {
+        $(t + '-panel').style.display = t === name ? 'block' : 'none';
+      });
+      document.querySelectorAll('.tab[data-tab]').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+    }
+    function switchRespTab(name) {
+      $('resp-body').style.display = name === 'rbody' ? 'block' : 'none';
+      $('rheaders-panel').style.display = name === 'rheaders' ? 'block' : 'none';
+      document.querySelectorAll('.tab[data-rtab]').forEach(t => t.classList.toggle('active', t.dataset.rtab === name));
+    }
+    function switchWsTab(name) {
+      $('wsheaders-panel').style.display = name === 'wsheaders' ? 'block' : 'none';
+      document.querySelectorAll('.tab[data-wstab]').forEach(t => t.classList.toggle('active', t.dataset.wstab === name));
+    }
+    function setBodyType(t) {
+      bodyType = t;
+      document.querySelectorAll('.bt-chip').forEach(b => b.classList.toggle('active', b.dataset.bt === t));
+      $('body-form-editor').style.display = (t === 'form' || t === 'urlencoded') ? 'block' : 'none';
+      $('body-raw-editor').style.display = t === 'raw' ? 'block' : 'none';
+      if ((t === 'form' || t === 'urlencoded') && !$('form-body').children.length) {
+        addEmpty('form-body');
+      }
+      markDirty();
+    }
+
+    /* ---------- json highlight ---------- */
+    function highlightJson(json) {
+      const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+      const tokenRe = /("(\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(?:true|false)\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+      let out = '', last = 0, m;
+      while ((m = tokenRe.exec(json)) !== null) {
+        out += esc(json.slice(last, m.index));
+        const t = m[0];
+        let cls;
+        if (/^"/.test(t)) cls = t.endsWith(':') ? 'json-key' : 'json-str';
+        else if (/true|false/.test(t)) cls = 'json-bool';
+        else if (t === 'null') cls = 'json-null';
+        else cls = 'json-num';
+        out += `<span class="${cls}">${esc(t)}</span>`;
+        last = m.index + t.length;
+      }
+      out += esc(json.slice(last));
+      return out;
+    }
+    function renderResponse(r) {
+      const el = $('resp-body');
+      if (r.resp_kind === 'image') {
+        el.innerHTML = '<div style="text-align:center;padding:10px;">' +
+          '<img src="data:' + r.resp_mime + ';base64,' + r.resp_base64 + '" ' +
+          'style="max-width:100%;max-height:420px;border-radius:8px;border:1px solid var(--border);" />' +
+          '<div class="meta" style="margin-top:8px;">' + r.resp_mime + ' · ' + r.size + ' bytes</div></div>';
+        addDownloadBtn(r);
+        return;
+      }
+      if (r.resp_kind === 'file') {
+        el.innerHTML = '<div class="empty-hint" style="margin-top:60px;">' +
+          '<div style="font-size:32px;margin-bottom:12px;">' + icon('doc') + '</div>' +
+          '二进制文件（' + r.resp_mime + ' · ' + r.size + ' bytes）<br/>' +
+          '<button class="btn-primary" style="margin-top:14px;" id="dl-btn">下载 ' + escapeHtml(r.resp_filename || 'file') + '</button>' +
+          '</div>';
+        addDownloadBtn(r);
+        return;
+      }
+      const text = typeof r === 'string' ? r : r.body;
+      try {
+        el.innerHTML = highlightJson(JSON.stringify(JSON.parse(text), null, 2));
+      } catch {
+        el.textContent = text;
+      }
+    }
+    function addDownloadBtn(r) {
+      if (!r.resp_base64) return;
+      const btn = $('dl-btn');
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        const bin = atob(r.resp_base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([bytes], { type: r.resp_mime }));
+        a.download = r.resp_filename || 'download';
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+    }
+    function applyJsonStyles() {
+      const style = document.createElement('style');
+      style.textContent = `
+        .json-key  { color: var(--json-key); }
+        .json-str  { color: var(--json-str); }
+        .json-num  { color: var(--json-num); }
+        .json-bool { color: var(--json-bool); }
+        .json-null { color: var(--json-null); }`;
+      document.head.appendChild(style);
+    }
+
+    /* ---------- tree (event delegation) ---------- */
+    function findNode(id, node = tree()) {
+      if (node.id === id) return node;
+      if (node.type === 'dir') {
+        for (const c of node.children || []) {
+          const r = findNode(id, c);
+          if (r) return r;
+        }
+      }
+      return null;
+    }
+    function findParent(id, node = tree()) {
+      for (const c of node.children || []) {
+        if (c.id === id) return node;
+        const r = findParent(id, c);
+        if (r) return r;
+      }
+      return null;
+    }
+    function newNodeId() { return 'n' + Date.now() + Math.floor(Math.random() * 10000); }
+
+    function renderTree() {
+      const treeEl = $('tree');
+      treeEl.innerHTML = '';
+      const t = tree();
+      if (!t.children.length) {
+        treeEl.innerHTML = '<div class="side-hint">空集合<br/>右上角新建文件夹 / HTTP / WebSocket</div>';
+        return;
+      }
+      const renderDir = (dir, container) => {
+        for (const n of dir.children) {
+          const div = document.createElement('div');
+          const isDir = n.type === 'dir';
+          const row = document.createElement('div');
+          row.className = 'node-row' + (n.id === activeTabId ? ' active' : '');
+          row.dataset.id = n.id;
+          const caret = document.createElement('span');
+          if (isDir) {
+            caret.className = 'caret' + (n._open ? ' open' : '');
+            caret.innerHTML = icon('chevron');
+          } else {
+            caret.className = 'caret leaf';
+            caret.innerHTML = icon('chevron');
+          }
+          const ic = document.createElement('span');
+          ic.innerHTML = icon(isDir ? 'folder' : 'doc', isDir ? 'ic-dir' : 'ic-doc');
+          const name = document.createElement('span');
+          name.className = 'name';
+          name.textContent = n.name;
+          row.append(caret, ic, name);
+          if (!isDir) {
+            const ml = document.createElement('span');
+            ml.className = 'm ' + (n.kind === 'ws' ? 'WS' : n.method);
+            ml.textContent = n.kind === 'ws' ? 'WS' : n.method;
+            row.appendChild(ml);
+          }
+          const ops = document.createElement('span');
+          ops.className = 'ops';
+          ops.innerHTML = (isDir
+            ? `<button data-act="run" title="批量运行">${icon('send')}</button>` +
+              `<button data-act="add-http" title="新建 HTTP">${icon('plus')}</button>` +
+              `<button data-act="add-ws" title="新建 WebSocket">${icon('activity')}</button>` : '') +
+            `<button data-act="rename" title="重命名">${icon('pencil')}</button>` +
+            `<button data-act="delete" title="删除">${icon('trash')}</button>`;
+          row.appendChild(ops);
+          div.appendChild(row);
+          if (isDir && n._open && n.children.length) {
+            const kids = document.createElement('div');
+            kids.className = 'node-children';
+            renderDir(n, kids);
+            div.appendChild(kids);
+          }
+          container.appendChild(div);
+        }
+      };
+      renderDir(t, treeEl);
+    }
+
+    $('tree').addEventListener('click', async e => {
+      const opBtn = e.target.closest('[data-act]');
+      const row = e.target.closest('.node-row');
+      if (!row) return;
+      const id = row.dataset.id;
+      const n = findNode(id);
+      if (!n) return;
+      if (opBtn) {
+        e.stopPropagation();
+        const act = opBtn.dataset.act;
+        if (act === 'add-http' || act === 'add-ws') {
+          addToDirInTree(n, act === 'add-ws' ? 'ws' : 'http');
+        } else if (act === 'run') {
+          runCollection(n);
+        } else if (act === 'rename') {
+          const name = await showModal({ title: '重命名', value: n.name });
+          if (name) {
+            n.name = name;
+            persist(); renderTree(); renderTabs();
+            if (id === activeTabId) $('req-name').value = name;
+          }
+        } else if (act === 'delete') {
+          const ok = await showModal({
+            title: '删除', danger: true,
+            message: `删除「${n.name}」${n.type === 'dir' ? '及其全部内容' : ''}？`,
+          });
+          if (!ok) return;
+          if (n.kind === 'ws' && wsConnected) wsDisconnect();
+          const parent = findParent(id) || tree();
+          parent.children = parent.children.filter(x => x.id !== id);
+          closeTab(id, true);
+          persist(); renderTree();
+        }
+        return;
+      }
+      if (n.type === 'dir') {
+        n._open = !n._open;
+        renderTree();
+      } else {
+        openInTab(id);
+      }
+    });
+
+    /* ---------- editor tabs ---------- */
+    function renderTabs() {
+      const bar = $('tabbar');
+      bar.innerHTML = '';
+      const all = [...new Set([...openTabs, ...Object.keys(drafts)])];
+      if (!all.length) {
+        bar.innerHTML = '<div class="empty">未打开任何请求 — 点击右侧 ＋ 新建，或在左侧点击接口</div>';
+      }
+      for (const tid of all) {
+        const isDraft = !!drafts[tid];
+        const n = isDraft ? drafts[tid] : findNode(tid);
+        if (!n) continue;
+        const tab = document.createElement('div');
+        tab.className = 'etab' + (tid === activeTabId ? ' active' : '') + ((dirty.has(tid) || isDraft) ? ' dirty' : '');
+        tab.dataset.id = tid;
+        const m = document.createElement('span');
+        m.className = 'm ' + (n.kind === 'ws' ? 'WS' : n.method);
+        m.textContent = n.kind === 'ws' ? 'WS' : n.method;
+        const label = document.createElement('span');
+        label.className = 'label';
+        label.textContent = isDraft ? n.name + '（未保存）' : n.name;
+        const dot = document.createElement('span');
+        dot.className = 'dirty';
+        const close = document.createElement('button');
+        close.className = 'close';
+        close.title = '关闭';
+        close.innerHTML = icon('x');
+        tab.append(m, label, dot, close);
+        bar.appendChild(tab);
+      }
+      // 常驻新建按钮
+      const addBtn = document.createElement('button');
+      addBtn.className = 'new-tab';
+      addBtn.title = '新建请求';
+      addBtn.innerHTML = icon('plus');
+      bar.appendChild(addBtn);
+    }
+
+    $('tabbar').addEventListener('click', e => {
+      if (e.target.closest('.new-tab')) {
+        newRequest('http');
+        return;
+      }
+      const tab = e.target.closest('.etab');
+      if (!tab) return;
+      const id = tab.dataset.id;
+      if (e.target.closest('.close')) {
+        closeTab(id);
+        return;
+      }
+      activateTab(id);
+    });
+
+    function openInTab(id) {
+      if (!openTabs.includes(id)) openTabs.push(id);
+      activateTab(id);
+    }
+
+    function activateTab(id) {
+      // 切走前保存响应区快照
+      if (activeTabId) {
+        respCache[activeTabId] = {
+          status: $('status-wrap').innerHTML,
+          meta: $('meta').textContent,
+          body: $('resp-body').innerHTML,
+        };
+      }
+      if (wsConnected) wsDisconnect();
+      activeTabId = id;
+      if (drafts[id]) loadDraftToEditor(drafts[id]);
+      else loadNodeToEditor(id);
+      renderTabs();
+      renderTree();
+    }
+
+    function closeTab(id, silent = false) {
+      openTabs = openTabs.filter(x => x !== id);
+      delete drafts[id];
+      dirty.delete(id);
+      delete respCache[id];
+      if (id === activeTabId) {
+        activeTabId = null;
+        const rest = [...openTabs, ...Object.keys(drafts)];
+        if (rest.length) {
+          activateTab(rest[rest.length - 1]);
+        } else {
+          clearEditor();
+          renderTabs();
+          renderTree();
+        }
+      } else if (!silent) {
+        renderTabs();
+      }
+    }
+
+    function loadDraftToEditor(n) {
+      $('req-name').value = n.name;
+      if (n.kind === 'ws') {
+        setMode('ws');
+        $('ws-url').value = n.url || '';
+        fillTable('wsheaders-body', n.headers);
+        clearWsLog();
+        setWsState('closed', '');
+      } else {
+        setMode('http');
+        methodDd.value = n.method || 'GET';
+        $('url').value = n.url || '';
+        fillTable('params-body', []);
+        fillTable('headers-body', []);
+        setBodyTypeSilent('none');
+        $('resp-body').innerHTML = '<div class="empty-hint">发送请求后这里显示响应内容</div>';
+        $('status-wrap').innerHTML = '';
+        $('meta').textContent = '';
+        $('error-box').textContent = '';
+      }
+    }
+
+    function loadNodeToEditor(id) {
+      const n = findNode(id);
+      if (!n) return;
+      $('req-name').value = n.name;
+      if (n.kind === 'ws') {
+        setMode('ws');
+        $('ws-url').value = n.url || '';
+        fillTable('wsheaders-body', n.headers);
+        clearWsLog();
+        setWsState('closed', '');
+      } else {
+        setMode('http');
+        methodDd.value = n.method || 'GET';
+        $('url').value = n.url || '';
+        fillTable('params-body', n.params);
+        fillTable('headers-body', n.headers);
+        const b = n.body || { mode: 'none' };
+        setBodyTypeSilent(b.mode || 'none');
+        if (b.mode === 'form' || b.mode === 'urlencoded') fillTable('form-body', b.fields);
+        if (b.mode === 'raw') {
+          $('body-raw').value = b.raw || '';
+          syncRawHighlight();
+          if (b.rawContentType) {
+            rawContentType = b.rawContentType;
+            rawCtDd.value = b.rawContentType;
+          }
+        }
+        const cached = respCache[id];
+        if (cached) {
+          $('status-wrap').innerHTML = cached.status;
+          $('meta').textContent = cached.meta;
+          $('resp-body').innerHTML = cached.body;
+        } else {
+          $('resp-body').innerHTML = '<div class="empty-hint">发送请求后这里显示响应内容</div>';
+          $('status-wrap').innerHTML = '';
+          $('meta').textContent = '';
+        }
+        $('error-box').textContent = '';
+      }
+    }
+
+    function setBodyTypeSilent(t) {
+      bodyType = t;
+      document.querySelectorAll('.bt-chip').forEach(b => b.classList.toggle('active', b.dataset.bt === t));
+      $('body-form-editor').style.display = (t === 'form' || t === 'urlencoded') ? 'block' : 'none';
+      $('body-raw-editor').style.display = t === 'raw' ? 'block' : 'none';
+      if ((t === 'form' || t === 'urlencoded') && !$('form-body').children.length) {
+        addEmpty('form-body');
+      }
+    }
+
+    function blankReq(kind) {
+      return kind === 'ws'
+        ? { id: newNodeId(), type: 'req', kind: 'ws', name: '新建 WebSocket', url: '', headers: [] }
+        : {
+            id: newNodeId(), type: 'req', kind: 'http', name: '新建请求',
+            method: 'GET', url: '', params: [], headers: [],
+            body: { mode: 'none', fields: [], raw: '', rawContentType: null },
+          };
+    }
+
+    /* ---------- dirty tracking ---------- */
+    function markDirty() {
+      if (activeTabId) {
+        dirty.add(activeTabId);
+        renderTabs();
+      }
+    }
+    $('req-name').addEventListener('input', markDirty);
+    $('url').addEventListener('input', markDirty);
+    $('body-raw').addEventListener('input', () => { markDirty(); syncRawHighlight(); });
+    $('ws-url').addEventListener('input', markDirty);
+
+    /* ---------- projects ---------- */
+    let projectDd = null;
+    function renderProjectBar() {
+      const options = projects.map(p => ({ value: p.id, label: p.name }));
+      if (!projectDd) {
+        projectDd = initDropdown('dd-project', options, { value: currentProjectId, onChange: () => switchProject() });
+      } else {
+        projectDd.options = options;
+        projectDd.value = currentProjectId;
+      }
+      $('cur-project-name').textContent = curProject() ? curProject().name : '-';
+    }
+
+    function switchProject() {
+      openTabs = [];
+      activeTabId = null;
+      dirty.clear();
+      respCache = {};
+      drafts = {};
+      if (wsConnected) wsDisconnect();
+      clearEditor();
+      persist();
+      renderProjectBar();
+      renderTree();
+      renderTabs();
+    }
+
+    async function newProject() {
+      const name = await showModal({ title: '新建项目', value: '新项目' });
+      if (!name) return;
+      const p = { id: newNodeId(), name, tree: { type: 'dir', name: 'root', children: [] } };
+      projects.push(p);
+      currentProjectId = p.id;
+      openTabs = [];
+      activeTabId = null;
+      dirty.clear();
+      respCache = {};
+      drafts = {};
+      clearEditor();
+      persist();
+      renderProjectBar();
+      renderTree();
+      renderTabs();
+      toast(`已创建项目「${p.name}」`);
+    }
+
+    async function renameProject() {
+      const p = curProject();
+      if (!p) return;
+      const name = await showModal({ title: '重命名项目', value: p.name });
+      if (name) {
+        p.name = name;
+        persist();
+        renderProjectBar();
+        toast('已重命名');
+      }
+    }
+
+    async function deleteProject() {
+      const p = curProject();
+      if (!p) return;
+      const ok = await showModal({
+        title: '删除项目', danger: true,
+        message: `删除项目「${p.name}」及其全部接口？`,
+      });
+      if (!ok) return;
+      projects = projects.filter(x => x.id !== p.id);
+      if (!projects.length) {
+        projects.push({ id: newNodeId(), name: '默认项目', tree: { type: 'dir', name: 'root', children: [] } });
+      }
+      currentProjectId = projects[0].id;
+      openTabs = [];
+      activeTabId = null;
+      dirty.clear();
+      respCache = {};
+      drafts = {};
+      clearEditor();
+      persist();
+      renderProjectBar();
+      renderTree();
+      renderTabs();
+    }
+
+    async function newRequest(kind) {
+      // Postman 式：新建不进树，先落一个草稿 tab，保存时才进集合
+      const item = blankReq(kind);
+      drafts[item.id] = item;
+      openInTab(item.id);
+      $('req-name').focus();
+      $('req-name').select();
+    }
+
+    function addToDirInTree(dir, kind) {
+      const item = blankReq(kind || 'http');
+      dir.children.push(item);
+      dir._open = true;
+      persist(); renderTree(); openInTab(item.id);
+    }
+
+    async function newFolder() {
+      const name = await showModal({ title: '新建文件夹', value: '新建文件夹' });
+      if (!name) return;
+      tree().children.push({ id: newNodeId(), type: 'dir', name, children: [], _open: true });
+      persist();
+      renderTree();
+    }
+
+    function clearEditor() {
+      $('req-name').value = '';
+      methodDd.value = 'GET';
+      $('url').value = '';
+      $('ws-url').value = '';
+      $('body-raw').value = '';
+      syncRawHighlight();
+      $('params-bulk').value = '';
+      $('headers-bulk').value = '';
+      $('form-bulk').value = '';
+      fillTable('params-body', []);
+      fillTable('headers-body', []);
+      fillTable('wsheaders-body', []);
+      fillTable('form-body', []);
+      setBodyTypeSilent('none');
+      $('resp-body').innerHTML = '<div class="empty-hint">发送请求后这里显示响应内容</div>';
+      $('status-wrap').innerHTML = '';
+      $('meta').textContent = '';
+      $('error-box').textContent = '';
+      clearWsLog();
+      setWsState('closed', '');
+    }
+
+    /* ---------- export / import ---------- */
+    async function exportProject() {
+      const p = curProject();
+      if (!p) return;
+      try {
+        const path = await invoke('pick_save_path', { name: p.name });
+        if (!path) return;  // 用户取消
+        const b64 = await invoke('export_project', { name: p.name, data: JSON.stringify(p.tree) });
+        await invoke('write_export_file', { path, zipBase64: b64 });
+        toast(`已导出到 ${path}`);
+      } catch (e) {
+        toast('导出失败：' + e);
+      }
+    }
+
+    async function importProjectFile(input) {
+      const file = input.files[0];
+      input.value = '';
+      if (!file) return;
+      try {
+        const buf = new Uint8Array(await file.arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < buf.length; i += 0x8000) {
+          bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+        }
+        const b64 = btoa(bin);
+        const [name, data] = await invoke('import_project', { zipBase64: b64 });
+        let imported;
+        try { imported = JSON.parse(data); } catch { throw new Error('项目数据格式错误'); }
+        let finalName = name;
+        let n = 2;
+        while (projects.some(p => p.name === finalName)) finalName = `${name} (${n++})`;
+        const p = { id: newNodeId(), name: finalName, tree: imported };
+        projects.push(p);
+        currentProjectId = p.id;
+        openTabs = [];
+        activeTabId = null;
+        dirty.clear();
+        respCache = {};
+        clearEditor();
+        persist();
+        renderProjectBar();
+        renderTree();
+        renderTabs();
+        toast(`已导入项目「${finalName}」`);
+      } catch (e) {
+        toast('导入失败：' + e);
+      }
+    }
+
+    /* ---------- save ---------- */
+    function snapshot() {
+      const base = {
+        id: activeTabId, type: 'req',
+        name: $('req-name').value.trim() || '未命名',
+        url: mode === 'ws' ? $('ws-url').value.trim() : $('url').value.trim(),
+      };
+      if (mode === 'ws') {
+        return { ...base, kind: 'ws', headers: collectFilled('wsheaders-body') };
+      }
+      return {
+        ...base, kind: 'http',
+        method: methodDd.value,
+        params: collectFilled('params-body'),
+        headers: collectFilled('headers-body'),
+        body: {
+          mode: bodyType,
+          fields: (bodyType === 'form' || bodyType === 'urlencoded') ? collectFilled('form-body') : [],
+          raw: bodyType === 'raw' ? $('body-raw').value : '',
+          rawContentType: bodyType === 'raw' ? rawContentType : null,
+        },
+      };
+    }
+
+    function saveToCollection() {
+      syncBulkBeforeUse();
+      if (!projects.length) return;
+      if (!activeTabId) {
+        const rest = [...new Set([...openTabs, ...Object.keys(drafts)])];
+        if (rest.length) {
+          activateTab(rest[rest.length - 1]);
+        } else {
+          // 关闭了全部 tab：像 Postman 一样开一个新草稿再保存
+          const item = blankReq('http');
+          drafts[item.id] = item;
+          openTabs.push(item.id);
+          activateTab(item.id);
+        }
+      }
+      const item = snapshot();
+      let targetId = activeTabId;
+      const existing = findNode(activeTabId);
+      if (existing && existing.type === 'req') {
+        Object.assign(existing, item, { id: activeTabId });
+      } else {
+        // 草稿（或节点丢失）：作为新节点存入当前项目根
+        item.id = targetId;
+        tree().children.push(item);
+        drafts[targetId] = undefined;
+        delete drafts[targetId];
+        if (!openTabs.includes(targetId)) openTabs.push(targetId);
+      }
+      dirty.delete(targetId);
+      persist();
+      renderTree();
+      renderTabs();
+      toast('已保存到「' + curProject().name + '」');
+    }
+
+    async function persist() {
+      const payload = JSON.stringify({ projects, currentProjectId });
+      try {
+        await invoke('save_workspace', { data: payload });
+      } catch {
+        localStorage.setItem('hc-projects', payload);
+      }
+    }
+
+    async function loadAll() {
+      let data = null;
+      try {
+        data = await invoke('load_workspace');
+        if (data) JSON.parse(data);
+      } catch {
+        data = localStorage.getItem('hc-projects');
+      }
+      if (data) {
+        try {
+          const parsed = JSON.parse(data);
+          if (Array.isArray(parsed?.projects)) {
+            projects = parsed.projects;
+            currentProjectId = parsed.currentProjectId;
+          } else if (parsed?.type === 'dir') {
+            projects = [{ id: newNodeId(), name: '默认项目', tree: parsed }];
+            currentProjectId = projects[0].id;
+          }
+        } catch { /* keep empty */ }
+      }
+      if (!projects.length) {
+        projects.push({ id: newNodeId(), name: '默认项目', tree: { type: 'dir', name: 'root', children: [] } });
+        currentProjectId = projects[0].id;
+      }
+      if (!projects.some(p => p.id === currentProjectId)) currentProjectId = projects[0].id;
+      renderProjectBar();
+      renderTree();
+      renderTabs();
+    }
+
+    /* ---------- http send ---------- */
+    async function send() {
+      syncBulkBeforeUse();
+      const btn = $('send-btn');
+      btn.disabled = true;
+      btn.textContent = '请求中…';
+      $('error-box').textContent = '';
+      $('status-wrap').innerHTML = '';
+      $('meta').textContent = '';
+      $('resp-body').innerHTML = '<div class="empty-hint">加载中…</div>';
+      $('rheaders-body').innerHTML = '';
+      try {
+        const b = snapshot().body;
+        const payload = (bodyType === 'none') ? null : {
+          mode: bodyType,
+          fields: b.fields,
+          raw: b.raw || null,
+          rawContentType: b.rawContentType || null,
+        };
+        const headers = collectFilled('headers-body').slice();
+        if (bodyType === 'raw' && rawContentType &&
+            !headers.some(h => h.key.toLowerCase() === 'content-type')) {
+          headers.push({ key: 'Content-Type', value: rawContentType });
+        }
+        const r = await invoke('send_request', {
+          method: methodDd.value,
+          url: $('url').value.trim(),
+          headers,
+          params: collectFilled('params-body'),
+          body: payload,
+        });
+        const cls = r.status < 300 ? 'ok' : r.status < 400 ? 'warn' : 'err';
+        $('status-wrap').innerHTML =
+          `<span class="pill ${cls}">${r.status}</span> <span class="status">${r.status_text}</span>`;
+        $('meta').textContent = `${r.duration_ms} ms · ${r.size} bytes`;
+        renderResponse(r);
+        $('rheaders-count').textContent = r.headers.length;
+        $('rheaders-body').innerHTML = '';
+        r.headers.forEach(h => makeRow('rheaders-body', h.key, h.value));
+      } catch (e) {
+        $('resp-body').innerHTML = '';
+        $('error-box').textContent = '请求失败：' + e;
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = icon('send') + '发送';
+      }
+    }
+
+    /* ---------- websocket ---------- */
+    function setWsState(state, text) {
+      $('ws-state').className = state;
+      wsConnected = state === 'open';
+      $('ws-connect-btn').style.display = wsConnected ? 'none' : 'inline-flex';
+      $('ws-disconnect-btn').style.display = wsConnected ? 'inline-flex' : 'none';
+      $('ws-send-btn').disabled = !wsConnected;
+      if (text) wsLog('sys', text);
+    }
+    function wsLog(dir, text, isJson = false) {
+      const log = $('ws-log');
+      const line = document.createElement('div');
+      line.className = 'ws-line ' + (dir === 'recv' ? 'recv' : '');
+      const ts = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      const dirText = { send: '→ 发送', recv: '← 接收', sys: '● 系统', err: '✕ 错误' }[dir] || dir;
+      const bodyHtml = isJson ? `<pre>${highlightJson(text)}</pre>` : escapeHtml(text);
+      line.innerHTML = `<span class="ts">${ts}</span><span class="dir ${dir}">${dirText}</span>${bodyHtml}`;
+      log.appendChild(line);
+      log.scrollTop = log.scrollHeight;
+      $('ws-meta').textContent = `${log.children.length} 条消息`;
+    }
+    function clearWsLog() {
+      $('ws-log').innerHTML = '';
+      $('ws-meta').textContent = '';
+    }
+    async function wsConnect() {
+      const url = $('ws-url').value.trim();
+      if (!url) { toast('请输入 WebSocket 地址'); return; }
+      setWsState('connecting', `正在连接 ${url} …`);
+      try {
+        const msg = await invoke('ws_connect', { url, headers: collectFilled('wsheaders-body') });
+        setWsState('open', msg);
+      } catch (e) {
+        setWsState('error', String(e));
+      }
+    }
+    async function wsDisconnect() {
+      try { await invoke('ws_disconnect'); } catch { /* already gone */ }
+      wsConnected = false;
+      $('ws-connect-btn').style.display = 'inline-flex';
+      $('ws-disconnect-btn').style.display = 'none';
+      $('ws-send-btn').disabled = true;
+      $('ws-state').className = '';
+      wsLog('sys', '已断开');
+    }
+    async function wsSendMsg() {
+      const input = $('ws-input');
+      const text = input.value;
+      if (!text || !wsConnected) return;
+      try {
+        await invoke('ws_send', { text });
+        wsLog('send', text);
+        input.value = '';
+      } catch (e) {
+        wsLog('err', String(e));
+      }
+    }
+
+    const listenWs = window.__TAURI__?.event?.listen?.bind(window.__TAURI__.event) || (async () => () => {});
+    listenWs('ws-message', ev => {
+      const { text, binary } = ev.payload;
+      let isJson = false, display = text;
+      if (!binary) {
+        try { display = JSON.stringify(JSON.parse(text), null, 2); isJson = true; } catch {}
+      }
+      wsLog('recv', display + (binary ? '（二进制）' : ''), isJson);
+    });
+    listenWs('ws-status', ev => {
+      const { state, text } = ev.payload;
+      if (state === 'closed' || state === 'error') {
+        wsConnected = false;
+        $('ws-connect-btn').style.display = 'inline-flex';
+        $('ws-disconnect-btn').style.display = 'none';
+        $('ws-send-btn').disabled = true;
+        $('ws-state').className = state === 'error' ? 'error' : '';
+        wsLog(state === 'error' ? 'err' : 'sys', text);
+      }
+    });
+
+    $('ws-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        wsSendMsg();
+      }
+    });
+
+    /* ---------- kv bulk edit ---------- */
+    /* ---------- kv bulk edit ---------- */
+    const kvModes = { params: 'table', headers: 'table', form: 'table' };
+    function setKvMode(tbody, mode) {
+      if (mode === 'bulk') {
+        // 表格 → bulk：把已填键值写成文本
+        const bulk = $(tbody + '-bulk');
+        const pairs = collectFilled(tbody + '-body');
+        bulk.value = pairs.map(p => {
+          const v = p.value.includes(':') || p.value.includes('\n') ? JSON.stringify(p.value) : p.value;
+          return p.key + ':' + v;
+        }).join('\n');
+      } else {
+        // bulk → 表格：解析文本回填（# 注释行跳过，值里的引号解包）
+        const bulk = $(tbody + '-bulk');
+        const pairs = bulk.value.split('\n')
+          .map(l => l.trim())
+          .filter(l => l && !l.startsWith('#'))
+          .map(l => {
+            const i = l.indexOf(':');
+            if (i < 0) return { key: l, value: '' };
+            let key = l.slice(0, i).trim();
+            let val = l.slice(i + 1).trim();
+            if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+              try { val = JSON.parse(val); } catch { val = val.slice(1, -1); }
+            }
+            return { key, value: val };
+          });
+        fillTable(tbody + '-body', pairs);
+      }
+      kvModes[tbody] = mode;
+      document.querySelectorAll('.kv-mode-btn[data-tb="' + tbody + '"]').forEach(b =>
+        b.classList.toggle('active', b.dataset.kvmode === mode));
+      $(tbody + '-table-wrap').style.display = mode === 'table' ? 'block' : 'none';
+      $(tbody + '-bulk').style.display = mode === 'bulk' ? 'block' : 'none';
+      markDirty();
+    }
+    // 发送/保存时若在 bulk 模式，先同步回表格
+    function syncBulkBeforeUse() {
+      ['params', 'headers', 'form'].forEach(tb => {
+        if (kvModes[tb] === 'bulk') setKvMode(tb, 'table');
+      });
+    }
+
+    /* ---------- raw json editor ---------- */
+    function highlightCode(json) {
+      const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+      const tokenRe = /("(\u[a-fA-F0-9]{4}|\[^u]|[^\\"])*"(s*:)?|(?:true|false)|null|-?d+(?:.d+)?(?:[eE][+-]?d+)?)/g;
+      let out = '', last = 0, m;
+      while ((m = tokenRe.exec(json)) !== null) {
+        out += esc(json.slice(last, m.index));
+        const t = m[0];
+        let cls;
+        if (/^"/.test(t)) cls = t.endsWith(':') ? 'json-key' : 'json-str';
+        else if (/true|false/.test(t)) cls = 'json-bool';
+        else if (t === 'null') cls = 'json-null';
+        else cls = 'json-num';
+        out += '<span class="' + cls + '">' + esc(t) + '</span>';
+        last = m.index + t.length;
+      }
+      out += esc(json.slice(last));
+      return out + '\n';
+    }
+    function syncRawHighlight() {
+      const ta = $('body-raw');
+      const hl = $('body-raw-hl');
+      if (!ta || !hl) return;
+      hl.innerHTML = highlightCode(ta.value);
+    }
+    function formatRawJson() {
+      const ta = $('body-raw');
+      const text = ta.value.trim();
+      if (!text) return;
+      try {
+        ta.value = JSON.stringify(JSON.parse(text), null, 2);
+        syncRawHighlight();
+        markDirty();
+      } catch (e) {
+        toast('JSON 格式错误：' + e.message.slice(0, 60));
+      }
+    }
+
+    /* ---------- collection runner ---------- */
+    function collectRequests(dir, out) {
+      for (const n of dir.children || []) {
+        if (n.type === 'dir') collectRequests(n, out);
+        else if (n.kind === 'http') out.push(n);
+      }
+      return out;
+    }
+    async function runCollection(dir) {
+      const reqs = collectRequests(dir, []);
+      if (!reqs.length) { toast('文件夹里没有 HTTP 请求'); return; }
+      const payload = reqs.map(n => ({
+        name: n.name, method: n.method || 'GET', url: n.url || '',
+        headers: n.headers || [], params: n.params || [], body: n.body || null,
+      }));
+      // 打开面板显示进行中
+      $('runner-backdrop').hidden = false;
+      $('runner-title').textContent = '批量运行 — ' + dir.name;
+      $('runner-summary').innerHTML = '<span class="meta">运行中… 0/' + payload.length + '</span>';
+      $('runner-body').innerHTML = payload.map(r =>
+        '<div class="r-row"><span class="meta">…</span><span class="m">' + (r.method || 'GET') + '</span><span class="r-name">' + escapeHtml(r.name) + '</span><span class="r-url">' + escapeHtml(r.url) + '</span></div>'
+      ).join('');
+      try {
+        const results = await invoke('run_collection', { requests: payload });
+        renderRunnerResults(results);
+      } catch (e) {
+        $('runner-body').innerHTML = '<div class="empty-hint">运行失败：' + escapeHtml(String(e)) + '</div>';
+      }
+    }
+    function renderRunnerResults(results) {
+      const passed = results.filter(r => r.ok).length;
+      const failed = results.length - passed;
+      $('runner-summary').innerHTML =
+        '<span class="pill ok">' + passed + ' 通过</span><span class="pill err">' + failed + ' 失败</span>';
+      $('runner-body').innerHTML = results.map(r => {
+        const cls = r.ok ? 'ok' : 'err';
+        const meta = r.error
+          ? '<span class="meta" style="color:var(--err)">' + escapeHtml(r.error.slice(0, 40)) + '</span>'
+          : '<span class="r-meta">' + r.duration_ms + ' ms · ' + r.size + ' bytes</span>';
+        return '<div class="r-row' + (r.ok ? '' : ' failed') + '">' +
+          (r.error ? '<span class="pill err">ERR</span>' : '<span class="pill ' + cls + '">' + r.status + '</span>') +
+          '<span class="m ' + r.method + '">' + r.method + '</span>' +
+          '<span class="r-name">' + escapeHtml(r.name) + '</span>' +
+          '<span class="r-url">' + escapeHtml(r.url) + '</span>' + meta +
+          '</div>';
+      }).join('');
+    }
+    function closeRunner() { $('runner-backdrop').hidden = true; }
+    $('runner-backdrop').addEventListener('click', e => { if (e.target.id === 'runner-backdrop') closeRunner(); });
+
+    /* ---------- shortcuts ---------- */
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveToCollection();
+      }
+    });
+    $('url').addEventListener('keydown', e => {
+      if (e.key === 'Enter') send();
+    });
+
+    applyJsonStyles();
+    loadAll().then(() => {
+      // Postman 式：启动即给一个可编辑的草稿请求 tab
+      if (!openTabs.length && !Object.keys(drafts).length) {
+        const item = blankReq('http');
+        drafts[item.id] = item;
+        openTabs.push(item.id);
+        activateTab(item.id);
+      } else {
+        renderTree();
+        renderTabs();
+      }
+    });
+    fillTable('params-body', []);
+    fillTable('headers-body', []);
+    fillTable('wsheaders-body', []);
+    fillTable('form-body', []);
+  </script>
+</body>
+</html>
