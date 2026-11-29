@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "tauri-demo",
+  "productName": "daliwan-postman",
   "version": "0.1.0",
-  "identifier": "com.example.tauridemo",
+  "identifier": "com.hanjiangjiaolong.daliwan-postman",
   "build": {
     "frontendDist": "./ui"
   },

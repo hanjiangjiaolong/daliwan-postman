@@ -54,7 +54,7 @@
 # 开发模式运行
 cargo run
 
-# 生产构建（产物在 target/release/tauri-demo.exe）
+# 生产构建（产物在 target/release/daliwan-postman.exe）
 cargo build --release
 ```
 
@@ -63,7 +63,7 @@ cargo build --release
 ## 项目结构
 
 ```
-tauri-demo/
+daliwan-postman/
 ├── src/main.rs         # Rust 后端：HTTP 发送（reqwest）、WebSocket（tokio-tungstenite）、
 │                       # 项目 zip 导入导出、批量运行、文件持久化
 ├── ui/index.html       # 前端单文件（原生 HTML/CSS/JS，无框架）
