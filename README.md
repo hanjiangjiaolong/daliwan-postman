@@ -44,9 +44,24 @@
 
 ## 开发环境要求
 
-- Rust 1.77+（stable）
-- Node.js（可选，仅用于构建脚本；前端为纯静态 HTML，无 npm 构建）
-- Windows：MSVC 或 GNU 工具链均可；GNU 工具链需要 dlltool / as / windres（binutils）
+### 基础工具链
+
+- **Rust 1.77+（stable）**：Tauri 2 的最低要求，推荐使用最新 stable
+- **Cargo**：随 Rust 一并安装，依赖版本已锁定在 `Cargo.lock`，直接 `cargo build` 即可复现构建
+- **Node.js（可选）**：仅用于 Tauri 构建脚本；前端为纯静态 HTML，**无 npm 构建、无 `package.json`**，不装 Node.js 不影响编译
+
+### 平台依赖
+
+Tauri 2 在运行时依赖各平台的系统 WebView 组件，开发前请确认对应环境已就绪：
+
+- **Windows**：MSVC 或 GNU 工具链均可。GNU 工具链（`x86_64-pc-windows-gnu`）需要 binutils 提供的 `dlltool` / `as` / `windres`；运行时依赖 **WebView2** 运行时（Windows 10/11 通常已预装，无需额外安装）
+- **macOS**：依赖系统自带的 WebKit（无需额外安装）；打包需 Xcode 命令行工具（`xcode-select --install`）
+- **Linux**：需安装 WebKitGTK 开发包（如 `libwebkit2gtk-4.1-dev`、`libgtk-3-dev`、`librsvg2-dev`、`libayatana-appindicator3-dev` 等，具体以 Tauri 官方 Linux 前置依赖清单为准）
+
+### 构建产物
+
+- 开发模式：`cargo run`，前端热更新无需重新编译
+- 生产构建：`cargo build --release`，产物位于 `target/release/daliwan-postman.exe`（Windows）
 
 ## 快速开始
 
