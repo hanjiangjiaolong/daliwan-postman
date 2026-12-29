@@ -189,16 +189,9 @@ fn normalize_ws_url(url: &str) -> String {
     }
 }
 
-#[tauri::command]
-async fn ws_connect(
-    app: AppHandle,
-    state: State<'_, WsState>,
-    url: String,
-    headers: Vec<KvPair>,
-) -> Result<String, String> {
-    let target = normalize_ws_url(&url);
-    let _ = ws_disconnect(app.clone(), state.clone()).await;
-
+/// 建立 WebSocket 连接（含 URL 归一化与自定义头），供命令与单元测试复用。
+async fn connect_ws(url: &str, headers: &[KvPair]) -> Result<WsStream, String> {
+    let target = normalize_ws_url(url);
     let mut request = target
         .clone()
         .into_client_request()
@@ -210,10 +203,23 @@ async fn ws_connect(
             .map_err(|e| format!("Header 值无效 {}: {}", h.value, e))?;
         request.headers_mut().insert(name, value);
     }
-
     let (ws, _resp) = connect_async(request)
         .await
         .map_err(|e| format!("连接失败: {}", e))?;
+    Ok(ws)
+}
+
+#[tauri::command]
+async fn ws_connect(
+    app: AppHandle,
+    state: State<'_, WsState>,
+    url: String,
+    headers: Vec<KvPair>,
+) -> Result<String, String> {
+    let target = normalize_ws_url(&url);
+    let _ = ws_disconnect(app.clone(), state.clone()).await;
+
+    let ws = connect_ws(&url, &headers).await?;
     let (sink, mut read) = ws.split();
 
     let handle = app.clone();
@@ -588,6 +594,24 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "需要外网，手动运行: cargo test --release test_wss_connect -- --ignored --nocapture"]
+    fn test_wss_connect() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let res = rt.block_on(async {
+            let ws = connect_ws("wss://www.bymro.cn/screen/websocket/1", &[]).await?;
+            let (_sink, mut read) = ws.split();
+            let first = tokio::time::timeout(std::time::Duration::from_secs(5), read.next()).await;
+            Ok::<String, String>(match first {
+                Ok(Some(Ok(msg))) => format!("ok: {:?}", msg),
+                Ok(other) => format!("no-msg: {:?}", other),
+                Err(_) => "ok: 5s 内无消息，但连接已建立".to_string(),
+            })
+        });
+        println!("RESULT: {:?}", res);
+        assert!(res.is_ok(), "wss 连接失败: {:?}", res.err());
+    }
+
+    #[test]
     fn test_import_rejects_bad_zip() {
         use base64::Engine as _;
         let bad = base64::engine::general_purpose::STANDARD.encode("not a zip");
@@ -595,7 +619,30 @@ mod tests {
     }
 }
 
+/// 把 panic 信息写入 exe 同目录的 daliwan-crash.log，便于定位闪退（release 为 panic=abort）。
+fn install_panic_logger() {
+    std::panic::set_hook(Box::new(|info| {
+        let mut text = format!("[{}] {}\n", chrono_like_now(), info);
+        if std::env::var("RUST_BACKTRACE").is_err() {
+            text.push_str(&format!("backtrace: {}\n", std::backtrace::Backtrace::force_capture()));
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                use std::io::Write;
+                if let Ok(mut f) = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(dir.join("daliwan-crash.log"))
+                {
+                    let _ = f.write_all(text.as_bytes());
+                }
+            }
+        }
+    }));
+}
+
 fn main() {
+    install_panic_logger();
     tauri::Builder::default()
         .manage(WsState(TokioMutex::new(None)))
         .plugin(tauri_plugin_dialog::init())
